@@ -248,7 +248,7 @@ fun SettingsScreen(
 ) {
     var nameInput by remember(settings.deviceDisplayName) { mutableStateOf(settings.deviceDisplayName) }
     var maxSizeMbSlider by remember(settings.maxFileSizeLimitMb) {
-        mutableFloatStateOf(settings.maxFileSizeLimitMb.toFloat().coerceIn(100f, 16384f))
+        mutableFloatStateOf(settings.maxFileSizeLimitMb.toFloat().coerceIn(100f, 51200f))
     }
     var concurrentSlider by remember(settings.maxConcurrentTransfers) {
         mutableFloatStateOf(settings.maxConcurrentTransfers.toFloat().coerceIn(1f, 4f))
@@ -413,7 +413,7 @@ fun SettingsScreen(
                             onValueChangeFinished = {
                                 onUpdateTransferLimits(maxSizeMbSlider.toLong(), concurrentSlider.toInt())
                             },
-                            valueRange = 100f..16384f
+                            valueRange = 100f..51200f
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text("Max Concurrent Transfers: ${concurrentSlider.toInt()}")
