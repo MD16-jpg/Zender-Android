@@ -19,8 +19,8 @@ object TransferProtocolFrame {
     const val MAGIC_BYTE_1: Byte = 0x5A // 'Z'
     const val MAGIC_BYTE_2: Byte = 0x4E // 'N'
     const val PROTOCOL_VERSION: Byte = 0x01
-    const val MAX_FRAME_PAYLOAD_BYTES: Int = 256 * 1024 // 256 KB max single frame payload
-    const val STREAM_CHUNK_SIZE_BYTES: Int = 64 * 1024 // 64 KB bounded streaming buffer
+    const val MAX_FRAME_PAYLOAD_BYTES: Int = 512 * 1024 // 512 KB max single frame payload
+    const val STREAM_CHUNK_SIZE_BYTES: Int = 256 * 1024 // 256 KB bounded streaming buffer
 
     enum class FrameType(val code: Byte) {
         HELLO_HANDSHAKE(0x01),
@@ -82,7 +82,8 @@ object TransferProtocolFrame {
         output.writeByte(0x00)
         output.writeLong(chunkOffset)
         output.write(buffer, 0, length)
-        output.flush()
+        // Do not flush every chunk. BufferedOutputStream flushes automatically
+        // when full, reducing per-chunk network overhead on large transfers.
     }
 
     @Throws(IOException::class)
