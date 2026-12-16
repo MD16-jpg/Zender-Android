@@ -66,6 +66,12 @@ class StorageSafRepository @Inject constructor(
                 sizeBytes = f.length()
             }
 
+            // Some SAF/cloud document providers omit OpenableColumns.SIZE.
+            // AssetFileDescriptor can provide the real length without loading the file.
+            if (sizeBytes <= 0L) {
+                sizeBytes = queryDocumentSize(uri)
+            }
+
             val sanitized = FileNameSanitizer.sanitizeFileName(displayName)
             val mimeType = contentResolver.getType(uri) ?: guessMimeTypeFromName(sanitized)
             val category = TransferEngine.categorizeMimeType(mimeType, sanitized)
@@ -114,7 +120,8 @@ class StorageSafRepository @Inject constructor(
                 val rawName = child.name ?: "file.bin"
                 val sanitized = FileNameSanitizer.sanitizeFileName(rawName)
                 val mime = child.type ?: guessMimeTypeFromName(sanitized)
-                val size = child.length()
+                val reportedSize = child.length()
+                val size = if (reportedSize > 0L) reportedSize else queryDocumentSize(child.uri)
                 output.add(
                     TransferFileItem(
                         id = UUID.randomUUID().toString(),
@@ -181,6 +188,20 @@ class StorageSafRepository @Inject constructor(
             dir
         } else {
             File(context.filesDir, "ZenderDownloads").apply { mkdirs() }
+        }
+    }
+
+    /**
+     * Returns a provider-reported document length when available.
+     * A non-positive value means the provider did not expose a reliable size.
+     */
+    private fun queryDocumentSize(uri: Uri): Long {
+        return try {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
+                descriptor.length.takeIf { it > 0L } ?: 0L
+            } ?: 0L
+        } catch (_: Exception) {
+            0L
         }
     }
 
