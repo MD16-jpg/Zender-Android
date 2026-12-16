@@ -67,7 +67,7 @@ class ZenderMainViewModel @Inject constructor(
             soundEnabled = true,
             vibrationEnabled = true,
             autoAcceptTrustedPeers = false,
-            maxFileSizeLimitMb = 4096L,
+            maxFileSizeLimitMb = 51_200L,
             maxConcurrentTransfers = 2,
             showBilingualErrors = true,
             onboardingCompleted = false
