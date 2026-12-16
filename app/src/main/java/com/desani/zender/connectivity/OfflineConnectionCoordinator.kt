@@ -196,6 +196,14 @@ class OfflineConnectionCoordinator @Inject constructor(
 
                 while (isActive && _isReceiverServerRunning.value) {
                     val clientSocket = runCatching { tlsServer.accept() }.getOrNull() ?: break
+
+                    // Tune the accepted TLS socket for sustained large-file transfers.
+                    clientSocket.tcpNoDelay = true
+                    clientSocket.keepAlive = true
+                    clientSocket.sendBufferSize = 1024 * 1024
+                    clientSocket.receiveBufferSize = 1024 * 1024
+                    clientSocket.soTimeout = 120_000
+
                     launch {
                         clientSocket.use { sock ->
                             transferEngine.receiveFileFromStream(
