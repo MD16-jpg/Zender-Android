@@ -175,7 +175,7 @@ class OfflineConnectionCoordinator @Inject constructor(
         deviceDisplayName: String,
         downloadDirectory: File = defaultDownloadDirectory(),
         autoAccept: Boolean = false,
-        maxFileSizeMb: Long = 4096L
+        maxFileSizeMb: Long = 51_200L
     ) {
         if (_isReceiverServerRunning.value) return
         _isReceiverServerRunning.value = true
@@ -230,7 +230,7 @@ class OfflineConnectionCoordinator @Inject constructor(
     suspend fun sendQueuedFilesToPeer(
         peer: PeerDevice,
         files: List<TransferFileItem>,
-        maxFileSizeMb: Long = 4096L
+        maxFileSizeMb: Long = 51_200L
     ): List<Result<TransferFileItem>> = withContext(Dispatchers.IO) {
         val results = mutableListOf<Result<TransferFileItem>>()
         val session = sessionTokenManager.createEphemeralSession()
