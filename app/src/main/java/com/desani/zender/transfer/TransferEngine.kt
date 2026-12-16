@@ -239,12 +239,30 @@ class TransferEngine @Inject constructor(
                         }
 
                         while (pausedFileIds.contains(fileItem.id)) {
-                            if (cancelledFileIds.contains(fileItem.id)) break
+                            if (cancelledFileIds.contains(fileItem.id)) {
+                                break
+                            }
                             kotlinx.coroutines.delay(250L)
+                        }
+                        if (cancelledFileIds.contains(fileItem.id)) {
+                            TransferProtocolFrame.writeFrame(
+                                dataOut,
+                                TransferProtocolFrame.FrameType.CANCEL_TRANSFER,
+                                ByteArray(0)
+                            )
+                            throw CancellationException(ZenderErrorCode.USER_CANCELLED.formattedMessage())
                         }
 
                         val bytesRead = fileStream.read(chunkBuffer)
-                        if (bytesRead == -1) break
+                        if (bytesRead == -1) {
+                            throw IOException("Source file ended before all expected bytes were read.")
+                        }
+                        if (bytesRead == 0) {
+                            continue
+                        }
+                        if (bytesRead.toLong() > fileItem.sizeBytes - currentOffset) {
+                            throw IOException("Source file size changed during transfer.")
+                        }
 
                         TransferProtocolFrame.writeChunkFrame(
                             output = dataOut,
@@ -295,6 +313,9 @@ class TransferEngine @Inject constructor(
                 )
 
                 val verifyFrame = TransferProtocolFrame.readFrame(dataIn)
+                if (verifyFrame.type != TransferProtocolFrame.FrameType.FILE_VERIFICATION_RESULT) {
+                    throw IOException("Unexpected frame while waiting for file verification.")
+                }
                 val verifyJson = JSONObject(String(verifyFrame.payload, Charsets.UTF_8))
                 val hashMatched = verifyJson.optBoolean("verified", false)
                 if (!hashMatched) {
@@ -435,7 +456,7 @@ class TransferEngine @Inject constructor(
 
             // 3. Enforce max file size & storage availability
             val maxBytes = maxAllowedFileSizeMb * 1024L * 1024L
-            if (fileSizeBytes > maxBytes) {
+            if (fileSizeBytes < 0L || fileSizeBytes > maxBytes || expectedSha256.isBlank()) {
                 val err = ZenderErrorCode.FILE_SIZE_LIMIT_EXCEEDED.formattedMessage()
                 sendMetadataRejection(dataOut, err)
                 return@withContext Result.failure(IOException(err))
@@ -554,11 +575,18 @@ class TransferEngine @Inject constructor(
                                 throw IOException("Malformed FILE_CHUNK_DATA frame.")
                             }
                             val chunkOffset = ByteBuffer.wrap(frame.payload, 0, 8).long
-                            if (chunkOffset != bytesReceived) {
-                                raf.seek(chunkOffset)
-                                bytesReceived = chunkOffset
-                            }
                             val dataLen = frame.payload.size - 8
+                            if (
+                                chunkOffset < 0L ||
+                                chunkOffset > fileSizeBytes ||
+                                dataLen <= 0 ||
+                                dataLen.toLong() > fileSizeBytes - chunkOffset
+                            ) {
+                                throw IOException("Invalid file chunk offset or length.")
+                            }
+                            if (chunkOffset != bytesReceived) {
+                                throw IOException("Received file chunk offset does not match the expected resume position.")
+                            }
                             raf.write(frame.payload, 8, dataLen)
                             bytesReceived += dataLen
                             bytesSinceTick += dataLen
@@ -577,6 +605,18 @@ class TransferEngine @Inject constructor(
                         }
 
                         TransferProtocolFrame.FrameType.FILE_EOF_DIGEST -> {
+                            val eofJson = JSONObject(String(frame.payload, Charsets.UTF_8))
+                            val eofFileId = eofJson.optString("fileId", "")
+                            val eofTotalBytes = eofJson.optLong("totalBytes", -1L)
+                            val eofSha256 = eofJson.optString("sha256", "").lowercase()
+                            if (
+                                eofFileId != currentFileId ||
+                                eofTotalBytes != fileSizeBytes ||
+                                bytesReceived != fileSizeBytes ||
+                                eofSha256 != expectedSha256
+                            ) {
+                                throw IOException("File transfer ended with incomplete or mismatched data.")
+                            }
                             break
                         }
 
@@ -730,8 +770,20 @@ class TransferEngine @Inject constructor(
         var remainingToSkip = offsetBytes
         while (remainingToSkip > 0) {
             val skipped = stream.skip(remainingToSkip)
-            if (skipped <= 0) break
-            remainingToSkip -= skipped
+            if (skipped > 0) {
+                remainingToSkip -= skipped
+            } else {
+                // Some content-provider streams do not implement skip(); consume a small
+                // bounded buffer instead so the negotiated resume offset is still exact.
+                val discardBuffer = ByteArray(8 * 1024)
+                val bytesRead = stream.read(discardBuffer, 0, minOf(discardBuffer.size.toLong(), remainingToSkip).toInt())
+                if (bytesRead < 0) {
+                    stream.close()
+                    throw IOException("Unable to seek source file to the resume position.")
+                }
+                if (bytesRead == 0) continue
+                remainingToSkip -= bytesRead.toLong()
+            }
         }
         return BufferedInputStream(stream, TransferProtocolFrame.STREAM_CHUNK_SIZE_BYTES)
     }
