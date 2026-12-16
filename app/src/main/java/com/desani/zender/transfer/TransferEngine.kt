@@ -143,7 +143,7 @@ class TransferEngine @Inject constructor(
         localCertFingerprint: String,
         rawInput: InputStream,
         rawOutput: java.io.OutputStream,
-        maxAllowedFileSizeMb: Long = 4096L
+        maxAllowedFileSizeMb: Long = 51_200L
     ): Result<TransferFileItem> = withContext(Dispatchers.IO) {
         concurrencySemaphore.withPermit {
             val dataIn = DataInputStream(BufferedInputStream(rawInput))
@@ -382,7 +382,7 @@ class TransferEngine @Inject constructor(
         connectionMethod: ConnectionMethod,
         destinationDirectory: File,
         autoAccept: Boolean = false,
-        maxAllowedFileSizeMb: Long = 4096L
+        maxAllowedFileSizeMb: Long = 51_200L
     ): Result<TransferFileItem> = withContext(Dispatchers.IO) {
         val dataIn = DataInputStream(BufferedInputStream(rawInput))
         val dataOut = DataOutputStream(BufferedOutputStream(rawOutput))
