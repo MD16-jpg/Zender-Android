@@ -113,6 +113,7 @@ class TlsSocketFactoryProvider @Inject constructor() {
         val serverSocket = sslContext.serverSocketFactory.createServerSocket(port) as SSLServerSocket
         serverSocket.needClientAuth = true
         serverSocket.reuseAddress = true
+        serverSocket.receiveBufferSize = 1024 * 1024
         return serverSocket
     }
 
@@ -125,9 +126,17 @@ class TlsSocketFactoryProvider @Inject constructor() {
         val sslContext = createPinnedSslContext(expectedPeerFingerprintSha256)
         val socket = sslContext.socketFactory.createSocket() as SSLSocket
         socket.reuseAddress = true
+        socket.tcpNoDelay = true
+        socket.keepAlive = true
+        socket.sendBufferSize = 1024 * 1024
+        socket.receiveBufferSize = 1024 * 1024
+
+        // Keep connection establishment bounded, but allow long file transfers
+        // without timing out during temporary Wi-Fi congestion.
         socket.soTimeout = timeoutMs
         socket.connect(InetSocketAddress(host, port), timeoutMs)
         socket.startHandshake()
+        socket.soTimeout = 120_000
         return socket
     }
 }
